@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ramo de Flores Amarillas — Interactivo</title>
+    <style>
+        :root{
+            --bg1:#0f172a;         /* slate-900 */
+            --bg2:#1e293b;         /* slate-800 */
+            --accent:#fde047;      /* yellow-300 */
+            --accent-strong:#f59e0b; /* amber-500 */
+            --accent-soft:#fef9c3; /* yellow-100 */
+            --green:#16a34a;       /* green-600 */
+            --green-dark:#065f46;  /* teal-800 */
+            --leaf:#22c55e;        /* green-500 */
+            --panel:#0b1226cc;
+            --white:#ffffff;
+        }
+
+        *{box-sizing:border-box}
+        html,body{height:100%;margin:0}
+        body{
+            font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+            background: radial-gradient(1000px 800px at 70% 20%, #1f2937 0%, var(--bg1) 40%) ,
+            linear-gradient(180deg, var(--bg1), var(--bg2));
+            color:var(--white);
+            overflow:hidden;
+        }
+
+        /* Contenedor principal */
+        .scene{position:relative;width:100%;height:100%;}
+
+        /* Partículas de brillo */
+        .sparkles{position:absolute;inset:0;pointer-events:none;filter:blur(0.2px)}
+
+        /* Lienzo SVG del ramo */
+        .bouquet{
+            position:absolute;inset:0;display:block;width:100%;height:100%;
+        }
+
+        /* Maceta */
+        .vase{position:absolute;left:50%;bottom:0;transform:translateX(-50%);}
+
+        /* Panel de controles */
+        .panel{
+            position:absolute;right:16px;top:16px;min-width:280px;max-width:360px;
+            backdrop-filter: blur(10px);
+            background: var(--panel);
+            border:1px solid #ffffff22;
+            border-radius:16px;box-shadow:0 10px 30px #0007;
+            padding:14px 14px 10px 14px;
+        }
+        .panel h2{margin:4px 0 8px 0;font-size:16px;display:flex;gap:8px;align-items:center}
+        .panel .row{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;margin:8px 0}
+        .panel label{font-size:12px;opacity:.9}
+        .panel input[type="range"]{width:140px}
+        .panel .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+        .btn{
+            appearance:none;border:1px solid #ffffff22;background:#ffffff10;color:var(--white);
+            padding:8px 12px;border-radius:12px;cursor:pointer;font-weight:600;font-size:13px;
+            transition:.2s transform, .2s background, .2s border-color;
+        }
+        .btn:hover{transform:translateY(-1px);background:#ffffff18;border-color:#ffffff40}
+        .badge{font-size:11px;background:#ffffff1a;border:1px solid #ffffff22;padding:2px 8px;border-radius:999px}
+
+        /* Tip */
+        .tip{position:absolute;left:16px;bottom:16px;background:#111827bf;border:1px solid #ffffff22;border-radius:12px;padding:10px 12px;font-size:13px}
+
+        /* Animaciones comunes */
+        @keyframes sway{
+            0%{ transform: rotate(var(--sway-start, -2deg)); }
+            50%{ transform: rotate(var(--sway-mid, 2deg)); }
+            100%{ transform: rotate(var(--sway-start, -2deg)); }
+        }
+        @keyframes glow{
+            0%,100%{ filter: drop-shadow(0 0 0px rgba(255,255,255,0.0)); }
+            50%{ filter: drop-shadow(0 0 10px rgba(253,224,71,0.5)); }
+        }
+        @keyframes floatUp{
+            0%{ transform: translateY(0); opacity:1 }
+            100%{ transform: translateY(-120px); opacity:0 }
+        }
+
+        /* Flor */
+        .flower{ transform-origin: bottom center; animation: sway var(--dur,6s) ease-in-out infinite; }
+        .blossom{ cursor:pointer; transform-origin:center; transition: transform .2s ease; }
+        .blossom:hover{ transform: scale(1.06) rotate(1deg); }
+
+        /* Pétalos con brillo leve */
+        .petal{ filter: drop-shadow(0 2px 1px rgba(0,0,0,.25)); }
+
+        /* Hojas con brillo */
+        .leaf{ filter: drop-shadow(0 3px 2px rgba(0,0,0,.3)); opacity:.95 }
+
+        /* Pop de pétalos al hacer clic */
+        .petal-pop{ position:absolute; left:0; top:0; pointer-events:none; }
+
+        /* Contador y firma */
+        .footer{position:absolute;left:50%;transform:translateX(-50%);bottom:10px;font-size:12px;opacity:.8}
+
+        /* Responsivo */
+        @media (max-width: 600px){
+            .panel{max-width:92vw}
+        }
+    </style>
+</head>
+<body>
+<div class="scene" id="scene">
+    <!-- capa de partículas -->
+    <canvas class="sparkles" id="sparkles"></canvas>
+
+    <!-- Ramo como SVG para precisión vectorial -->
+    <svg class="bouquet" id="bouquet" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid slice" aria-label="Ramo de flores amarillas interactivo">
+        <defs>
+            <!-- Gradientes para pétalos amarillos -->
+            <radialGradient id="gPetal" cx="50%" cy="40%" r="70%">
+                <stop offset="0%" stop-color="var(--accent-soft)" />
+                <stop offset="60%" stop-color="var(--accent)" />
+                <stop offset="100%" stop-color="var(--accent-strong)" />
+            </radialGradient>
+            <!-- Centro de flor -->
+            <radialGradient id="gCore" cx="50%" cy="50%" r="60%">
+                <stop offset="0%" stop-color="#fff59d" />
+                <stop offset="80%" stop-color="#f59e0b" />
+            </radialGradient>
+            <!-- Tallo -->
+            <linearGradient id="gStem" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#16a34a" />
+                <stop offset="100%" stop-color="#065f46" />
+            </linearGradient>
+            <!-- Hojas -->
+            <linearGradient id="gLeaf" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#22c55e" />
+                <stop offset="100%" stop-color="#16a34a" />
+            </linearGradient>
+            <!-- Brillos circulares -->
+            <radialGradient id="gGlow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#fde04788" />
+                <stop offset="100%" stop-color="#fde04700" />
+            </radialGradient>
+        </defs>
+
+        <!-- resplandor sutil detrás del ramo -->
+        <circle cx="500" cy="400" r="200" fill="url(#gGlow)" />
+
+        <!-- Grupo principal donde se insertan las flores -->
+        <g id="flowers"></g>
+
+        <!-- Maceta estilizada -->
+        <g id="vase" transform="translate(350,560)">
+            <path d="M0,0 h300 a30,20 0 0 1 -30,20 h-240 a30,20 0 0 1 -30,-20 z" fill="#2c334d"/>
+            <path d="M10,0 c20,90 40,120 140,120 s120,-30 140,-120 z" fill="#111827" stroke="#3b4260" stroke-width="2"/>
+            <ellipse cx="150" cy="0" rx="150" ry="18" fill="#3b4260"/>
+        </g>
+    </svg>
+
+    <div class="panel">
+        <h2>🌼 Ramo de flores amarillas <span class="badge" id="count">0 flores</span></h2>
+        <div class="row">
+            <label for="qty">Cantidad inicial</label>
+            <input type="range" id="qty" min="3" max="40" step="1" value="16" />
+        </div>
+        <div class="row">
+            <label for="wind">Viento</label>
+            <input type="range" id="wind" min="0" max="100" value="35" />
+        </div>
+        <div class="row">
+            <label for="size">Tamaño flor</label>
+            <input type="range" id="size" min="60" max="160" value="110" />
+        </div>
+        <div class="btns">
+            <button class="btn" id="regen">Regenerar ramo</button>
+            <button class="btn" id="add">Añadir flor (+)</button>
+            <button class="btn" id="clear">Limpiar</button>
+        </div>
+        <div style="margin-top:8px;font-size:12px;opacity:.85">Tip: haz clic o toca en cualquier lugar para plantar una flor. Pasa el mouse por los pétalos para un efecto sutil ✨</div>
+    </div>
+
+    <div class="tip">Haz clic/tap para plantar 🌼 · Arrastra para mecer el ramo 🍃</div>
+
+    <div class="footer">Hecho con ♥ en SVG + CSS + JS</div>
+</div>
+
+<script>
+    // Utilidades
+    const rand = (min, max) => Math.random() * (max - min) + min;
+    const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+    const scene = document.getElementById('scene');
+    const svg = document.getElementById('bouquet');
+    const flowersGroup = document.getElementById('flowers');
+
+    const qtyEl = document.getElementById('qty');
+    const windEl = document.getElementById('wind');
+    const sizeEl = document.getElementById('size');
+    const countEl = document.getElementById('count');
+    const addBtn = document.getElementById('add');
+    const regenBtn = document.getElementById('regen');
+    const clearBtn = document.getElementById('clear');
+
+    let wind = +windEl.value; // 0..100
+    let baseSize = +sizeEl.value; // px relativos a viewport SVG
+
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+
+    function updateCount(){
+        const n = flowersGroup.childElementCount;
+        countEl.textContent = `${n} ${n===1? 'flor' : 'flores'}`;
+    }
+
+    function makeEl(tag, attrs={}){
+        const el = document.createElementNS(SVG_NS, tag);
+        for (const [k,v] of Object.entries(attrs)){
+            if (k === 'textContent') el.textContent = v; else el.setAttribute(k, v);
+        }
+        return el;
+    }
+
+    function createFlower(x, y){
+        const group = makeEl('g', {class: 'flower'});
+
+        // parámetros aleatorios
+        const h = rand(180, 300); // altura del tallo
+        const curvature = (wind/100) * rand(50, 120); // curvatura según viento
+        const dir = Math.random() > 0.5 ? 1 : -1; // dirección de curva
+        const swayStart = rand(-3, -1) * (1 + wind/70);
+        const swayMid = rand(1, 3) * (1 + wind/70);
+        const dur = rand(4, 8) - wind/100; // más viento, animación algo más rápida
+
+        group.style.setProperty('--sway-start', `${swayStart}deg`);
+        group.style.setProperty('--sway-mid', `${swayMid}deg`);
+        group.style.setProperty('--dur', `${Math.max(3, dur).toFixed(2)}s`);
+
+        // Tallo (curva cuadrática)
+        const x1 = x, y1 = y;
+        const x2 = x + dir * curvature, y2 = y - h * 0.6;
+        const x3 = x + dir * curvature * 0.6, y3 = Math.max(80, y - h);
+        const stem = makeEl('path', {
+            d: `M ${x1} ${y1} Q ${x2} ${y2}, ${x3} ${y3}`,
+            stroke: 'url(#gStem)', 'stroke-width': 6, fill: 'none', 'stroke-linecap':'round'
+        });
+
+        // Hojas
+        function leafPath(len=rand(30,52), width=rand(16,24)){
+            return `M 0 0 C ${width} ${-len*0.2}, ${width} ${-len*0.8}, 0 ${-len} C ${-width} ${-len*0.8}, ${-width} ${-len*0.2}, 0 0 Z`;
+        }
+        const leaf1 = makeEl('path', {d: leafPath(), fill:'url(#gLeaf)', class:'leaf'});
+        const leaf2 = makeEl('path', {d: leafPath(), fill:'url(#gLeaf)', class:'leaf'});
+
+        // posicionar hojas en el tallo
+        const leaf1G = makeEl('g', {transform:`translate(${x + dir*curvature*0.4} ${y - h*0.45}) rotate(${dir*rand(-20,10)})`});
+        const leaf2G = makeEl('g', {transform:`translate(${x + dir*curvature*0.2} ${y - h*0.7}) rotate(${dir*rand(10,30)})`});
+        leaf1G.appendChild(leaf1); leaf2G.appendChild(leaf2);
+
+        // Flor: conjunto de pétalos + centro
+        const blossom = makeBlossom(x3, y3, baseSize * rand(0.8,1.25));
+
+        group.append(stem, leaf1G, leaf2G, blossom);
+        flowersGroup.appendChild(group);
+        updateCount();
+
+        // emisión de pétalos al crear
+        petalBurst(x3, y3);
+    }
+
+    function makeBlossom(cx, cy, size){
+        const g = makeEl('g', {class:'blossom', transform:`translate(${cx} ${cy})`});
+        const petals = Math.floor(rand(8, 12));
+        const rCore = size*0.18;
+
+        for (let i=0; i<petals; i++){
+            const angle = (360/petals)*i + rand(-2,2);
+            const rx = size*0.22 * rand(0.95,1.05);
+            const ry = size*0.36 * rand(0.9,1.1);
+            const petal = makeEl('ellipse', {
+                class:'petal', cx:0, cy:-size*0.35, rx:rx.toFixed(2), ry:ry.toFixed(2), fill:'url(#gPetal)',
+                transform:`rotate(${angle})`
+            });
+            g.appendChild(petal);
+        }
+
+        // halo sutil
+        const halo = makeEl('circle', {cx:0, cy:0, r:(size*0.55).toFixed(1), fill:'url(#gGlow)', opacity:0.35});
+        // centro
+        const core = makeEl('circle', {cx:0, cy:0, r:rCore.toFixed(1), fill:'url(#gCore)'});
+
+        g.appendChild(halo);
+        g.appendChild(core);
+
+        g.addEventListener('pointerenter', ()=> {
+            g.style.animation = 'glow 1.5s ease-in-out infinite';
+        });
+        g.addEventListener('pointerleave', ()=> {
+            g.style.animation = 'none';
+        });
+        g.addEventListener('click', (e)=>{
+            e.stopPropagation();
+            // emitir pétalos al hacer clic
+            const pt = svg.createSVGPoint();
+            pt.x = cx; pt.y = cy;
+            const matrix = g.getScreenCTM();
+            petalBurst(cx, cy, 12);
+        });
+
+        return g;
+    }
+
+    function petalBurst(x, y, howMany = 8){
+        for (let i=0;i<howMany;i++){
+            const div = document.createElement('div');
+            div.className = 'petal-pop';
+            div.style.left = '0';
+            div.style.top = '0';
+            div.style.position = 'absolute';
+            div.style.width = '12px';
+            div.style.height = '8px';
+            div.style.background = 'radial-gradient(circle at 30% 30%, #fff7, #fde047 60%, #f59e0b 100%)';
+            div.style.borderRadius = '50% 50% 50% 50% / 60% 60% 40% 40%';
+            div.style.pointerEvents = 'none';
+            const angle = rand(0, Math.PI*2);
+            const speed = rand(50, 140);
+            const life = rand(700, 1400);
+
+            const start = performance.now();
+            const origin = svg.getBoundingClientRect();
+            function anim(t){
+                const dt = t - start;
+                const p = dt / life;
+                if (p>=1){ div.remove(); return; }
+                const dx = Math.cos(angle) * speed * p;
+                const dy = Math.sin(angle) * speed * p - 40 * p; // ligera subida
+                div.style.transform = `translate(${origin.left + x + dx}px, ${origin.top + y + dy}px)`;
+                div.style.opacity = (1 - p).toFixed(2);
+                requestAnimationFrame(anim);
+            }
+            document.body.appendChild(div);
+            requestAnimationFrame(anim);
+        }
+    }
+
+    function regen(count){
+        flowersGroup.innerHTML = '';
+        const baseY = 600; // suelo del SVG
+        for (let i=0;i<count;i++){
+            const x = rand(260, 740) + rand(-40,40);
+            const y = baseY + rand(-6, 6);
+            createFlower(x, y);
+        }
+        updateCount();
+    }
+
+    // Interacciones escena
+    svg.addEventListener('click', (e)=>{
+        const pt = svg.createSVGPoint();
+        pt.x = e.clientX; pt.y = e.clientY;
+        const svgP = pt.matrixTransform(svg.getScreenCTM().inverse());
+        createFlower(svgP.x, svgP.y);
+    });
+
+    // arrastrar para cambiar viento temporalmente
+    let dragging = false;
+    let lastX = 0;
+    svg.addEventListener('pointerdown', (e)=>{ dragging = true; lastX = e.clientX; svg.setPointerCapture(e.pointerId) });
+    svg.addEventListener('pointerup',   (e)=>{ dragging = false; svg.releasePointerCapture(e.pointerId) });
+    svg.addEventListener('pointermove', (e)=>{
+        if(!dragging) return;
+        const dx = e.clientX - lastX; lastX = e.clientX;
+        wind = Math.max(0, Math.min(100, wind + dx * 0.2));
+        windEl.value = wind;
+        // reajustar variables de balanceo
+        [...flowersGroup.children].forEach(g=>{
+            g.style.setProperty('--sway-start', `${rand(-3, -1) * (1 + wind/70)}deg`);
+            g.style.setProperty('--sway-mid', `${rand(1, 3) * (1 + wind/70)}deg`);
+            g.style.setProperty('--dur', `${Math.max(3, rand(4,8) - wind/100).toFixed(2)}s`);
+        });
+    });
+
+    // Panel eventos
+    windEl.addEventListener('input', ()=>{ wind = +windEl.value; regen(flowersGroup.childElementCount || +qtyEl.value); });
+    sizeEl.addEventListener('input', ()=>{ baseSize = +sizeEl.value; regen(flowersGroup.childElementCount || +qtyEl.value); });
+    qtyEl.addEventListener('change', ()=> regen(+qtyEl.value));
+    regenBtn.addEventListener('click', ()=> regen(+qtyEl.value));
+    addBtn.addEventListener('click', ()=> {
+        const x = rand(300, 700); const y = rand(520, 600);
+        createFlower(x, y);
+    });
+    clearBtn.addEventListener('click', ()=>{ flowersGroup.innerHTML=''; updateCount(); });
+
+    // Sparkles en canvas
+    const sparkCanvas = document.getElementById('sparkles');
+    const ctx = sparkCanvas.getContext('2d');
+    const DPR = Math.min(2, window.devicePixelRatio || 1);
+    let sparkles = [];
+    function resizeSpark(){
+        sparkCanvas.width = scene.clientWidth * DPR;
+        sparkCanvas.height = scene.clientHeight * DPR;
+    }
+    window.addEventListener('resize', resizeSpark);
+    resizeSpark();
+
+    function makeSpark(){
+        const w = sparkCanvas.width, h = sparkCanvas.height;
+        return {
+            x: Math.random()*w, y: Math.random()*h*0.9,
+            r: rand(0.5, 1.6)*DPR,
+            a: rand(0.2, 0.8),
+            t: Math.random()*Math.PI*2,
+            s: rand(0.05, 0.2)
+        }
+    }
+    for(let i=0;i<140;i++) sparkles.push(makeSpark());
+
+    function drawSparkles(t){
+        const w = sparkCanvas.width, h = sparkCanvas.height;
+        ctx.clearRect(0,0,w,h);
+        sparkles.forEach(p=>{
+            p.t += p.s;
+            const twinkle = (Math.sin(p.t)+1)/2; // 0..1
+            ctx.globalAlpha = p.a * (0.3 + 0.7*twinkle);
+            ctx.beginPath();
+            ctx.arc(p.x, p.y + Math.sin(p.t*0.3)*2, p.r, 0, Math.PI*2);
+            ctx.fillStyle = '#fde047';
+            ctx.fill();
+        });
+        requestAnimationFrame(drawSparkles);
+    }
+    requestAnimationFrame(drawSparkles);
+
+    // Generar ramo inicial
+    regen(+qtyEl.value);
+</script>
+</body>
+</html>
